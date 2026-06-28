@@ -22,6 +22,23 @@ CREATE TABLE IF NOT EXISTS documents (
     FOREIGN KEY (raw_file_id) REFERENCES raw_files(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS document_summaries (
+    id INTEGER PRIMARY KEY,
+    document_id INTEGER NOT NULL,
+    model_name TEXT NOT NULL,
+    model_path TEXT NOT NULL,
+    summary_text TEXT NOT NULL,
+    key_ideas_json TEXT NOT NULL DEFAULT '[]',
+    notable_terms_json TEXT NOT NULL DEFAULT '[]',
+    open_questions_json TEXT NOT NULL DEFAULT '[]',
+    possible_related_concepts_json TEXT NOT NULL DEFAULT '[]',
+    prompt_system TEXT NOT NULL,
+    prompt_user TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS chunks (
     id INTEGER PRIMARY KEY,
     document_id INTEGER NOT NULL,
@@ -56,6 +73,18 @@ CREATE TABLE IF NOT EXISTS chunk_embeddings (
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (chunk_id) REFERENCES chunks(id) ON DELETE CASCADE,
     UNIQUE (chunk_id, model_name, model_path)
+);
+
+CREATE TABLE IF NOT EXISTS idea_embeddings (
+    id INTEGER PRIMARY KEY,
+    idea_id INTEGER NOT NULL,
+    model_name TEXT NOT NULL,
+    model_path TEXT NOT NULL,
+    dimensions INTEGER NOT NULL,
+    embedding BLOB NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (idea_id) REFERENCES ideas(id) ON DELETE CASCADE,
+    UNIQUE (idea_id, model_name, model_path)
 );
 
 CREATE TABLE IF NOT EXISTS worker_runs (
@@ -192,14 +221,64 @@ CREATE TABLE IF NOT EXISTS idea_relation_suggestions (
     CHECK (confidence >= 0 AND confidence <= 1)
 );
 
+CREATE TABLE IF NOT EXISTS concepts (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    concept_type TEXT NOT NULL DEFAULT 'concept',
+    status TEXT NOT NULL CHECK (status IN ('active', 'archived')) DEFAULT 'active',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS concept_members (
+    id INTEGER PRIMARY KEY,
+    concept_id INTEGER NOT NULL,
+    idea_id INTEGER NOT NULL,
+    relationship_type TEXT NOT NULL CHECK (relationship_type IN (
+        'rendering_of',
+        'example_of',
+        'supports',
+        'develops',
+        'application_of',
+        'tension_with',
+        'related_to'
+    )),
+    note TEXT NOT NULL DEFAULT '',
+    confidence REAL NOT NULL DEFAULT 1.0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (concept_id) REFERENCES concepts(id) ON DELETE CASCADE,
+    FOREIGN KEY (idea_id) REFERENCES ideas(id) ON DELETE CASCADE,
+    UNIQUE (concept_id, idea_id),
+    CHECK (confidence >= 0 AND confidence <= 1)
+);
+
+CREATE TABLE IF NOT EXISTS concept_suggestions (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    suggested_concept_type TEXT NOT NULL DEFAULT 'concept',
+    idea_ids_json TEXT NOT NULL DEFAULT '[]',
+    rationale TEXT NOT NULL DEFAULT '',
+    confidence REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL CHECK (status IN ('candidate', 'accepted', 'rejected', 'ignored')) DEFAULT 'candidate',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    CHECK (confidence >= 0 AND confidence <= 1)
+);
+
 CREATE INDEX IF NOT EXISTS idx_raw_files_sha256 ON raw_files (sha256);
 CREATE INDEX IF NOT EXISTS idx_raw_files_original_path ON raw_files (original_path);
 CREATE INDEX IF NOT EXISTS idx_documents_raw_file_id ON documents (raw_file_id);
+CREATE INDEX IF NOT EXISTS idx_document_summaries_document ON document_summaries (document_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_chunks_document_id ON chunks (document_id);
 CREATE INDEX IF NOT EXISTS idx_processing_runs_status ON processing_runs (status);
 CREATE INDEX IF NOT EXISTS idx_processing_runs_input_path ON processing_runs (input_path);
 CREATE INDEX IF NOT EXISTS idx_chunk_embeddings_chunk_id ON chunk_embeddings (chunk_id);
 CREATE INDEX IF NOT EXISTS idx_chunk_embeddings_model ON chunk_embeddings (model_name, model_path);
+CREATE INDEX IF NOT EXISTS idx_idea_embeddings_idea_id ON idea_embeddings (idea_id);
+CREATE INDEX IF NOT EXISTS idx_idea_embeddings_model ON idea_embeddings (model_name, model_path);
 CREATE INDEX IF NOT EXISTS idx_worker_runs_input ON worker_runs (input_type, input_id);
 CREATE INDEX IF NOT EXISTS idx_worker_runs_worker ON worker_runs (worker_name);
 CREATE INDEX IF NOT EXISTS idx_worker_runs_definition ON worker_runs (worker_definition_id);
@@ -216,3 +295,7 @@ CREATE INDEX IF NOT EXISTS idx_relation_suggestions_status ON idea_relation_sugg
 CREATE INDEX IF NOT EXISTS idx_relation_suggestions_source ON idea_relation_suggestions (source_idea_id);
 CREATE INDEX IF NOT EXISTS idx_relation_suggestions_target ON idea_relation_suggestions (target_idea_id);
 CREATE INDEX IF NOT EXISTS idx_relation_suggestions_type ON idea_relation_suggestions (suggested_edge_type);
+CREATE INDEX IF NOT EXISTS idx_concepts_status ON concepts (status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_concept_members_concept ON concept_members (concept_id);
+CREATE INDEX IF NOT EXISTS idx_concept_members_idea ON concept_members (idea_id);
+CREATE INDEX IF NOT EXISTS idx_concept_suggestions_status ON concept_suggestions (status, updated_at);
