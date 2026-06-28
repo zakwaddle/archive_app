@@ -279,6 +279,23 @@ h4 {
   color: #7a4a08;
 }
 
+.badge.ready {
+  border-color: #4d7f61;
+  background: #eef8f0;
+  color: #315b3c;
+}
+
+.badge.muted {
+  background: #f5f5f2;
+  color: #777872;
+}
+
+.processingBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
 .documentsWorkspace {
   display: grid;
   grid-template-columns: minmax(280px, 0.32fr) minmax(0, 1fr);
@@ -448,6 +465,72 @@ tbody tr:focus {
   margin: 14px 0 12px;
 }
 
+.summaryPanel {
+  margin: 14px 0;
+  border-top: 1px solid #ecece7;
+  border-bottom: 1px solid #ecece7;
+  padding: 12px 0;
+}
+
+.summaryPanel .panelHeader h3 {
+  margin: 0;
+}
+
+.documentSummary {
+  display: grid;
+  gap: 10px;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.summaryList {
+  border: 1px solid #ecece7;
+  border-radius: 6px;
+  padding: 8px;
+  background: #fafafa;
+}
+
+.summaryList span {
+  display: block;
+  margin-bottom: 5px;
+  color: #696a66;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.summaryList ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.summaryList li,
+.summaryHistoryItem p {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.summaryHistory {
+  border: 1px solid #ecece7;
+  border-radius: 6px;
+  padding: 8px;
+  background: #fafafa;
+}
+
+.summaryHistory summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.summaryHistoryItem {
+  border-top: 1px solid #ecece7;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+
 .ideaPanel {
   margin: 14px 0;
   border-top: 1px solid #ecece7;
@@ -486,6 +569,19 @@ tbody tr:focus {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
+}
+
+.ideaSearchForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.paginationControls {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .ideaList {
@@ -761,6 +857,14 @@ tbody tr:focus {
   align-items: start;
 }
 
+.conceptsView {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.42fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+
 .graphView {
   display: grid;
   grid-template-columns: minmax(320px, 0.42fr) minmax(0, 1fr);
@@ -769,8 +873,179 @@ tbody tr:focus {
   align-items: start;
 }
 
+.graphSubnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
 .widePanel {
   grid-column: 1 / -1;
+}
+
+.visualControls {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.visualControls label {
+  display: grid;
+  gap: 5px;
+}
+
+.visualControls span {
+  color: #696a66;
+  font-size: 12px;
+}
+
+.pressureMapLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.pressureMapCanvas {
+  position: relative;
+  min-height: 440px;
+  overflow: hidden;
+  border: 1px solid #d8d8d0;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.pressureMapCanvas svg {
+  display: block;
+  width: 100%;
+  min-height: 440px;
+}
+
+.mapBackground {
+  fill: #fafafa;
+}
+
+.ideaMapEdge line,
+.conceptMapEdge line {
+  stroke-width: 1.4;
+  opacity: 0.62;
+}
+
+.ideaMapEdge line {
+  stroke: #6f7f90;
+}
+
+.conceptMapEdge line {
+  stroke: #a06345;
+  stroke-dasharray: 5 4;
+}
+
+.ideaMapEdge text,
+.conceptMapEdge text {
+  fill: #696a66;
+  font-size: 10px;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #fafafa;
+  stroke-width: 3px;
+}
+
+.ideaMapNode,
+.conceptMapNode {
+  cursor: pointer;
+}
+
+.ideaMapNode circle {
+  fill: #dfe8f1;
+  stroke: #516981;
+  stroke-width: 1.6;
+}
+
+.conceptMapNode circle {
+  fill: #f0dfd1;
+  stroke: #8b5132;
+  stroke-width: 2;
+}
+
+.ideaMapNode text,
+.conceptMapNode text {
+  fill: #202124;
+  font-size: 11px;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #fafafa;
+  stroke-width: 3px;
+}
+
+.ideaMapNode .pressureCount,
+.conceptMapNode .pressureCount {
+  font-size: 12px;
+  font-weight: 700;
+  stroke-width: 0;
+}
+
+.pressureSidebar {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  border: 1px solid #d8d8d0;
+  border-radius: 8px;
+  padding: 10px;
+  background: #fff;
+}
+
+.pressureSidebar h3 {
+  margin: 0;
+}
+
+.pressureList {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  max-height: 380px;
+  overflow: auto;
+}
+
+.pressureItem {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  border-color: #d8d8d0;
+  background: #fff;
+  color: #202124;
+  text-align: left;
+  white-space: normal;
+}
+
+.pressureItem span {
+  border: 1px solid #c9c9c1;
+  border-radius: 5px;
+  padding: 2px 6px;
+  color: #575854;
+  font-size: 12px;
+}
+
+.pressureItem strong {
+  overflow-wrap: anywhere;
+}
+
+.pressureSummary {
+  border-top: 1px solid #ecece7;
+  padding-top: 10px;
+}
+
+.pressureSummary span {
+  display: block;
+  color: #696a66;
+  font-size: 12px;
+}
+
+.pressureSummary strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 22px;
 }
 
 .panelHeader {
@@ -788,6 +1063,48 @@ tbody tr:focus {
 .workerList {
   display: grid;
   gap: 8px;
+}
+
+.conceptList {
+  display: grid;
+  gap: 8px;
+}
+
+.conceptItem {
+  width: 100%;
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  border-color: #d8d8d0;
+  background: #fff;
+  color: #202124;
+  text-align: left;
+  white-space: normal;
+}
+
+.conceptItem span,
+.conceptMembership span,
+.conceptMember span {
+  border: 1px solid #c9c9c1;
+  border-radius: 5px;
+  padding: 2px 6px;
+  color: #575854;
+  font-size: 12px;
+}
+
+.conceptItem strong,
+.conceptItem p {
+  overflow-wrap: anywhere;
+}
+
+.conceptItem p,
+.conceptMember p {
+  color: #30312e;
+  line-height: 1.45;
+}
+
+.selectedConceptItem {
+  background: #f0f0ea;
 }
 
 .workerListItem {
@@ -811,26 +1128,30 @@ tbody tr:focus {
 }
 
 .workerForm,
-.graphForm {
+.graphForm,
+.conceptForm {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
 .workerForm label,
-.graphForm label {
+.graphForm label,
+.conceptForm label {
   display: grid;
   gap: 5px;
 }
 
 .workerForm label span,
-.graphForm label span {
+.graphForm label span,
+.conceptForm label span {
   color: #696a66;
   font-size: 12px;
 }
 
 .workerForm textarea,
-.graphForm textarea {
+.graphForm textarea,
+.conceptForm textarea {
   min-height: 180px;
   resize: vertical;
   border: 1px solid #b9b9b2;
@@ -842,6 +1163,39 @@ tbody tr:focus {
 
 .graphForm textarea {
   min-height: 110px;
+}
+
+.conceptForm textarea {
+  min-height: 120px;
+}
+
+.conceptMembers,
+.conceptMembershipList {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.conceptMember,
+.conceptMembership {
+  border: 1px solid #d8d8d0;
+  border-radius: 8px;
+  padding: 10px;
+  background: #fafafa;
+}
+
+.conceptMember div,
+.conceptMembership {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.addToConcept {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .wideField {
@@ -1004,14 +1358,20 @@ pre {
   .stats,
   .documentsWorkspace,
   .ideasView,
+  .conceptsView,
   .graphView,
+  .pressureMapLayout,
+  .summaryGrid,
   .workersLayout,
   .workerForm,
-  .graphForm {
+  .graphForm,
+  .conceptForm,
+  .visualControls {
     grid-template-columns: 1fr;
   }
 
   .ingestForm,
+  .ideaSearchForm,
   .searchForm,
   .embeddingsPanel,
   .topbar {
