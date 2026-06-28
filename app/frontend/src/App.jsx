@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import "./styles.css";
+import ConceptsView from "./components/ConceptsView.jsx";
 import GraphView from "./components/GraphView.jsx";
 import IdeaList from "./components/IdeaList.jsx";
 import IdeasView from "./components/IdeasView.jsx";
@@ -18,10 +19,13 @@ const emptyStats = {
   missing_embeddings: null,
   embedding_model_configured: false,
   embedding_model_name: null,
+  idea_embeddings: 0,
+  missing_idea_embeddings: null,
   ideas: 0,
   idea_extraction_runs: 0,
   graph_edges: 0,
-  relation_suggestions: 0
+  relation_suggestions: 0,
+  concepts: 0
 };
 
 const emptyGraphForm = {
@@ -32,6 +36,30 @@ const emptyGraphForm = {
   note: "",
   confidence: "1"
 };
+
+const emptyVisualGraph = {
+  nodes: [],
+  edges: [],
+  metadata: {
+    isolated_nodes: 0,
+    top_connected: []
+  }
+};
+
+function paginatedItems(payload) {
+  return Array.isArray(payload) ? payload : payload.items || [];
+}
+
+function paginationMeta(payload, fallbackLength = 0) {
+  if (Array.isArray(payload)) {
+    return { total: payload.length, limit: payload.length || 50, offset: 0 };
+  }
+  return {
+    total: payload.total ?? fallbackLength,
+    limit: payload.limit ?? 50,
+    offset: payload.offset ?? 0
+  };
+}
 
 export default function App() {
   const [activeView, setActiveView] = useState("sources");
@@ -55,12 +83,37 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [embeddingLoading, setEmbeddingLoading] = useState(false);
   const [embeddingResult, setEmbeddingResult] = useState(null);
+  const [ideaEmbeddingLoading, setIdeaEmbeddingLoading] = useState(false);
+  const [ideaEmbeddingResult, setIdeaEmbeddingResult] = useState(null);
   const [ideaRuns, setIdeaRuns] = useState([]);
   const [ideas, setIdeas] = useState([]);
+  const [ideasMeta, setIdeasMeta] = useState({ total: 0, limit: 50, offset: 0 });
+  const [ideaSearchQuery, setIdeaSearchQuery] = useState("");
+  const [documentIdeas, setDocumentIdeas] = useState([]);
   const [selectedIdea, setSelectedIdea] = useState(null);
   const [selectedIdeaGraph, setSelectedIdeaGraph] = useState(null);
+  const [concepts, setConcepts] = useState([]);
+  const [conceptsMeta, setConceptsMeta] = useState({ total: 0, limit: 50, offset: 0 });
+  const [selectedConcept, setSelectedConcept] = useState(null);
+  const [conceptForm, setConceptForm] = useState(null);
+  const [conceptSaveResult, setConceptSaveResult] = useState("");
+  const [selectedConceptIdForIdea, setSelectedConceptIdForIdea] = useState("");
+  const [scanLoading, setScanLoading] = useState(false);
+  const [scanResult, setScanResult] = useState("");
   const [graphEdges, setGraphEdges] = useState([]);
+  const [graphEdgesMeta, setGraphEdgesMeta] = useState({ total: 0, limit: 50, offset: 0 });
+  const [visualGraph, setVisualGraph] = useState(emptyVisualGraph);
+  const [visualFilters, setVisualFilters] = useState({
+    node_type: "",
+    edge_type: "",
+    focus_type: "",
+    focus_id: "",
+    depth: "1",
+    limit: "120"
+  });
+  const [visualLoading, setVisualLoading] = useState(false);
   const [relationSuggestions, setRelationSuggestions] = useState([]);
+  const [relationSuggestionsMeta, setRelationSuggestionsMeta] = useState({ total: 0, limit: 50, offset: 0 });
   const [graphEdgeTypeFilter, setGraphEdgeTypeFilter] = useState("");
   const [suggestionStatusFilter, setSuggestionStatusFilter] = useState("candidate");
   const [graphForm, setGraphForm] = useState(emptyGraphForm);
@@ -72,18 +125,21 @@ export default function App() {
   const [ideaLoading, setIdeaLoading] = useState(false);
   const [ideaError, setIdeaError] = useState("");
   const [summaryLoading, setSummaryLoading] = useState(false);
+  const [documentSummaryLoading, setDocumentSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState("");
   const [error, setError] = useState("");
 
   async function loadDashboard() {
-    const [statsResponse, filesResponse, workerDefinitionsResponse, ideaRunsResponse, ideasResponse, graphEdgesResponse, suggestionsResponse] = await Promise.all([
+    const [statsResponse, filesResponse, workerDefinitionsResponse, ideaRunsResponse, ideasResponse, graphEdgesResponse, suggestionsResponse, conceptsResponse, visualResponse] = await Promise.all([
       fetch("/stats"),
       fetch("/files"),
       fetch("/workers/definitions"),
       fetch("/ideas/extraction-runs"),
       fetch("/ideas"),
       fetch("/graph/edges"),
-      fetch("/ideas/relation-suggestions")
+      fetch("/ideas/relation-suggestions"),
+      fetch("/concepts"),
+      fetch("/graph/visual")
     ]);
 
     if (!statsResponse.ok) {
@@ -107,14 +163,37 @@ export default function App() {
     if (!suggestionsResponse.ok) {
       throw new Error("Failed to load relation suggestions");
     }
+    if (!conceptsResponse.ok) {
+      throw new Error("Failed to load concepts");
+    }
+    if (!visualResponse.ok) {
+      throw new Error("Failed to load graph visual");
+    }
 
     setStats(await statsResponse.json());
     const loadedFiles = await filesResponse.json();
     const loadedWorkerDefinitions = await workerDefinitionsResponse.json();
+    const ideaPayload = await ideasResponse.json();
+    const edgePayload = await graphEdgesResponse.json();
+    const suggestionPayload = await suggestionsResponse.json();
+    const conceptPayload = await conceptsResponse.json();
     setIdeaRuns(await ideaRunsResponse.json());
-    setIdeas(await ideasResponse.json());
-    setGraphEdges(await graphEdgesResponse.json());
-    setRelationSuggestions(await suggestionsResponse.json());
+    setIdeas(paginatedItems(ideaPayload));
+    setIdeasMeta(paginationMeta(ideaPayload));
+    setGraphEdges(paginatedItems(edgePayload));
+    setGraphEdgesMeta(paginationMeta(edgePayload));
+    setRelationSuggestions(paginatedItems(suggestionPayload));
+    setRelationSuggestionsMeta(paginationMeta(suggestionPayload));
+    setVisualGraph(await visualResponse.json());
+    const loadedConcepts = paginatedItems(conceptPayload);
+    setConcepts(loadedConcepts);
+    setConceptsMeta(paginationMeta(conceptPayload));
+    setConceptForm((current) => {
+      if (!current) {
+        return loadedConcepts[0] || null;
+      }
+      return loadedConcepts.find((concept) => concept.id === current.id) || current;
+    });
     setFiles(loadedFiles);
     setWorkerDefinitions(loadedWorkerDefinitions);
     setSelectedWorkerDefinitionId((current) => {
@@ -141,6 +220,16 @@ export default function App() {
   useEffect(() => {
     loadDashboard().catch((err) => setError(err.message));
   }, []);
+
+  useEffect(() => {
+    if (activeView !== "graph") {
+      return undefined;
+    }
+    const timeoutId = window.setTimeout(() => {
+      loadGraphVisual().catch((err) => setError(err.message));
+    }, 150);
+    return () => window.clearTimeout(timeoutId);
+  }, [activeView, visualFilters]);
 
   useEffect(() => {
     if (!ideaRuns.some((run) => run.status === "running")) {
@@ -185,13 +274,22 @@ export default function App() {
 
     setError("");
     setSelectedDocument(null);
+    setDocumentIdeas([]);
     try {
-      const response = await fetch(`/documents/${documentId}`);
+      const [response, ideasResponse] = await Promise.all([
+        fetch(`/documents/${documentId}`),
+        fetch(`/ideas?document_id=${documentId}`)
+      ]);
       const payload = await response.json();
+      const ideaPayload = await ideasResponse.json();
       if (!response.ok) {
         throw new Error(payload.error || "Document failed to load");
       }
+      if (!ideasResponse.ok) {
+        throw new Error(ideaPayload.error || "Document ideas failed to load");
+      }
       setSelectedDocument(payload);
+      setDocumentIdeas(paginatedItems(ideaPayload));
     } catch (err) {
       setError(err.message);
     }
@@ -282,6 +380,33 @@ export default function App() {
     }
   }
 
+  async function generateIdeaEmbeddings() {
+    setIdeaEmbeddingLoading(true);
+    setIdeaEmbeddingResult(null);
+    setError("");
+
+    try {
+      const response = await fetch("/ideas/embeddings/backfill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({})
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.error || "Idea embedding backfill failed");
+      }
+      setIdeaEmbeddingResult(payload.result);
+      const statsResponse = await fetch("/stats");
+      if (statsResponse.ok) {
+        setStats(await statsResponse.json());
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setIdeaEmbeddingLoading(false);
+    }
+  }
+
   async function refreshIdeas() {
     const [runsResponse, ideasResponse, graphEdgesResponse, suggestionsResponse] = await Promise.all([
       fetch("/ideas/extraction-runs"),
@@ -301,10 +426,44 @@ export default function App() {
     if (!suggestionsResponse.ok) {
       throw new Error("Failed to load relation suggestions");
     }
+    const ideaPayload = await ideasResponse.json();
+    const edgePayload = await graphEdgesResponse.json();
+    const suggestionPayload = await suggestionsResponse.json();
     setIdeaRuns(await runsResponse.json());
-    setIdeas(await ideasResponse.json());
-    setGraphEdges(await graphEdgesResponse.json());
-    setRelationSuggestions(await suggestionsResponse.json());
+    setIdeas(paginatedItems(ideaPayload));
+    setIdeasMeta(paginationMeta(ideaPayload));
+    setGraphEdges(paginatedItems(edgePayload));
+    setGraphEdgesMeta(paginationMeta(edgePayload));
+    setRelationSuggestions(paginatedItems(suggestionPayload));
+    setRelationSuggestionsMeta(paginationMeta(suggestionPayload));
+  }
+
+  async function loadIdeas(next = {}) {
+    const query = next.q ?? ideaSearchQuery;
+    const type = next.idea_type ?? ideaTypeFilter;
+    const status = next.status ?? ideaStatusFilter;
+    const limit = next.limit ?? ideasMeta.limit ?? 50;
+    const offset = next.offset ?? ideasMeta.offset ?? 0;
+    const params = new URLSearchParams();
+    params.set("limit", String(limit));
+    params.set("offset", String(offset));
+    if (query) {
+      params.set("q", query);
+    }
+    if (type) {
+      params.set("idea_type", type);
+    }
+    if (status) {
+      params.set("status", status);
+    }
+
+    const response = await fetch(`/ideas?${params.toString()}`);
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.error || "Failed to load ideas");
+    }
+    setIdeas(paginatedItems(payload));
+    setIdeasMeta(paginationMeta(payload));
   }
 
   async function extractIdeas(scopeType) {
@@ -374,6 +533,43 @@ export default function App() {
     }
   }
 
+  async function loadGraphVisual(filters = visualFilters) {
+    setVisualLoading(true);
+    try {
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== "" && value !== null && value !== undefined) {
+          params.set(key, value);
+        }
+      }
+      const query = params.toString();
+      const response = await fetch(`/graph/visual${query ? `?${query}` : ""}`);
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error || "Graph visual failed to load");
+      }
+      setVisualGraph(payload);
+    } finally {
+      setVisualLoading(false);
+    }
+  }
+
+  function updateVisualFilter(field, value) {
+    if (field === "focus") {
+      if (!value) {
+        setVisualFilters((current) => ({ ...current, focus_type: "", focus_id: "" }));
+        return;
+      }
+      setVisualFilters((current) => ({
+        ...current,
+        focus_type: value.focus_type,
+        focus_id: value.focus_id
+      }));
+      return;
+    }
+    setVisualFilters((current) => ({ ...current, [field]: value }));
+  }
+
   function updateGraphForm(field, value) {
     if (field === "reset") {
       setGraphForm(emptyGraphForm);
@@ -422,8 +618,11 @@ export default function App() {
     setGraphForm(emptyGraphForm);
     const edgesResponse = await fetch("/graph/edges");
     if (edgesResponse.ok) {
-      setGraphEdges(await edgesResponse.json());
+      const edgePayload = await edgesResponse.json();
+      setGraphEdges(paginatedItems(edgePayload));
+      setGraphEdgesMeta(paginationMeta(edgePayload));
     }
+    await loadGraphVisual();
     if (selectedIdea?.id) {
       await openIdea(selectedIdea);
     }
@@ -443,8 +642,11 @@ export default function App() {
     }
     const edgesResponse = await fetch("/graph/edges");
     if (edgesResponse.ok) {
-      setGraphEdges(await edgesResponse.json());
+      const edgePayload = await edgesResponse.json();
+      setGraphEdges(paginatedItems(edgePayload));
+      setGraphEdgesMeta(paginationMeta(edgePayload));
     }
+    await loadGraphVisual();
     if (selectedIdea?.id) {
       await openIdea(selectedIdea);
     }
@@ -478,7 +680,9 @@ export default function App() {
       setSuggestionResult(`Created ${payload.created_count || 0}; skipped ${payload.skipped_count || 0}.`);
       const suggestionsResponse = await fetch("/ideas/relation-suggestions");
       if (suggestionsResponse.ok) {
-        setRelationSuggestions(await suggestionsResponse.json());
+        const suggestionPayload = await suggestionsResponse.json();
+        setRelationSuggestions(paginatedItems(suggestionPayload));
+        setRelationSuggestionsMeta(paginationMeta(suggestionPayload));
       }
       const statsResponse = await fetch("/stats");
       if (statsResponse.ok) {
@@ -505,7 +709,9 @@ export default function App() {
     }
     const suggestionsResponse = await fetch("/ideas/relation-suggestions");
     if (suggestionsResponse.ok) {
-      setRelationSuggestions(await suggestionsResponse.json());
+      const suggestionPayload = await suggestionsResponse.json();
+      setRelationSuggestions(paginatedItems(suggestionPayload));
+      setRelationSuggestionsMeta(paginationMeta(suggestionPayload));
     }
   }
 
@@ -522,6 +728,7 @@ export default function App() {
       return;
     }
     await loadDashboard();
+    await loadGraphVisual();
     if (selectedIdea?.id) {
       await openIdea(selectedIdea);
     }
@@ -537,8 +744,188 @@ export default function App() {
     }
     const suggestionsResponse = await fetch("/ideas/relation-suggestions");
     if (suggestionsResponse.ok) {
-      setRelationSuggestions(await suggestionsResponse.json());
+      const suggestionPayload = await suggestionsResponse.json();
+      setRelationSuggestions(paginatedItems(suggestionPayload));
+      setRelationSuggestionsMeta(paginationMeta(suggestionPayload));
     }
+  }
+
+  async function scanRelatedIdeas(idea) {
+    if (!idea?.id) {
+      return;
+    }
+    setScanLoading(true);
+    setScanResult("");
+    setError("");
+    try {
+      const response = await fetch(`/ideas/${idea.id}/scan-related`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ limit: 12 })
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.error || "Related idea scan failed");
+      }
+      setScanResult(`Created ${payload.created_count || 0}; skipped ${payload.skipped_count || 0}.`);
+      await openIdea(idea);
+      const suggestionsResponse = await fetch("/ideas/relation-suggestions");
+      if (suggestionsResponse.ok) {
+        const suggestionPayload = await suggestionsResponse.json();
+        setRelationSuggestions(paginatedItems(suggestionPayload));
+        setRelationSuggestionsMeta(paginationMeta(suggestionPayload));
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setScanLoading(false);
+    }
+  }
+
+  async function loadConcepts(selectedId = selectedConcept?.id, next = {}) {
+    const limit = next.limit ?? conceptsMeta.limit ?? 50;
+    const offset = next.offset ?? conceptsMeta.offset ?? 0;
+    const response = await fetch(`/concepts?limit=${limit}&offset=${offset}`);
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.error || "Failed to load concepts");
+    }
+    const loadedConcepts = paginatedItems(payload);
+    setConcepts(loadedConcepts);
+    setConceptsMeta(paginationMeta(payload));
+    if (selectedId) {
+      const match = loadedConcepts.find((concept) => concept.id === selectedId);
+      if (match) {
+        await openConcept(match);
+      }
+    }
+  }
+
+  async function openConcept(concept) {
+    setError("");
+    const response = await fetch(`/concepts/${concept.id}`);
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.error || "Concept failed to load");
+    }
+    setSelectedConcept(payload);
+    setConceptForm({
+      id: payload.id,
+      title: payload.title,
+      description: payload.description,
+      concept_type: payload.concept_type,
+      status: payload.status
+    });
+    setConceptSaveResult("");
+  }
+
+  function newConcept() {
+    setSelectedConcept(null);
+    setConceptForm({
+      title: "",
+      description: "",
+      concept_type: "concept",
+      status: "active"
+    });
+    setConceptSaveResult("");
+  }
+
+  function updateConceptForm(field, value) {
+    setConceptForm((current) => ({ ...(current || {}), [field]: value }));
+  }
+
+  async function saveConcept(event) {
+    event.preventDefault();
+    if (!conceptForm) {
+      return;
+    }
+    setError("");
+    setConceptSaveResult("");
+    const isExisting = Boolean(conceptForm.id);
+    const response = await fetch(isExisting ? `/concepts/${conceptForm.id}` : "/concepts", {
+      method: isExisting ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(conceptForm)
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      setError(payload.error || "Failed to save concept");
+      return;
+    }
+    setConceptSaveResult("Concept saved.");
+    await loadConcepts(payload.concept.id);
+    await loadGraphVisual();
+  }
+
+  async function deleteConcept(concept) {
+    const confirmed = window.confirm(`Delete concept "${concept.title}"?`);
+    if (!confirmed) {
+      return;
+    }
+    setError("");
+    const response = await fetch(`/concepts/${concept.id}`, { method: "DELETE" });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      setError(payload.error || "Failed to delete concept");
+      return;
+    }
+    setSelectedConcept(null);
+    setConceptForm(null);
+    await loadConcepts(null);
+    await loadGraphVisual();
+  }
+
+  async function promoteIdeaToConcept(idea) {
+    if (!idea?.id) {
+      return;
+    }
+    setError("");
+    const response = await fetch(`/ideas/${idea.id}/promote-to-concept`, { method: "POST" });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      setError(payload.error || "Failed to promote idea");
+      return;
+    }
+    await loadConcepts(payload.concept.id);
+    await loadGraphVisual();
+    await openIdea(idea);
+    setActiveView("concepts");
+  }
+
+  async function addIdeaToConcept(idea) {
+    if (!idea?.id || !selectedConceptIdForIdea) {
+      return;
+    }
+    setError("");
+    const response = await fetch(`/concepts/${selectedConceptIdForIdea}/members`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        idea_id: idea.id,
+        relationship_type: "rendering_of",
+        confidence: idea.confidence ?? 1
+      })
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      setError(payload.error || "Failed to add idea to concept");
+      return;
+    }
+    await loadConcepts(Number(selectedConceptIdForIdea));
+    await loadGraphVisual();
+    await openIdea(idea);
+  }
+
+  async function removeConceptMember(member) {
+    setError("");
+    const response = await fetch(`/concepts/${member.concept_id}/members/${member.id}`, { method: "DELETE" });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) {
+      setError(payload.error || "Failed to remove concept member");
+      return;
+    }
+    await loadConcepts(member.concept_id);
+    await loadGraphVisual();
   }
 
   async function runSelectedWorker() {
@@ -573,6 +960,29 @@ export default function App() {
       setSummaryError(err.message);
     } finally {
       setSummaryLoading(false);
+    }
+  }
+
+  async function generateDocumentSummary() {
+    if (!selectedFile?.document_id) {
+      return;
+    }
+    setDocumentSummaryLoading(true);
+    setSummaryError("");
+    setError("");
+
+    try {
+      const response = await fetch(`/documents/${selectedFile.document_id}/summarize`, { method: "POST" });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) {
+        throw new Error(payload.error || "Document summary failed");
+      }
+      await openDocument(selectedFile.document_id);
+      await loadDashboard();
+    } catch (err) {
+      setSummaryError(err.message);
+    } finally {
+      setDocumentSummaryLoading(false);
     }
   }
 
@@ -678,19 +1088,20 @@ export default function App() {
       ["Duplicates", stats.duplicates_skipped],
       ["Embeddings", stats.chunk_embeddings],
       ["Missing Embeds", stats.missing_embeddings ?? "n/a"],
+      ["Idea Embeds", stats.idea_embeddings],
+      ["Missing Ideas", stats.missing_idea_embeddings ?? "n/a"],
       ["Ideas", stats.ideas],
       ["Idea Runs", stats.idea_extraction_runs],
       ["Graph Edges", stats.graph_edges],
-      ["Suggestions", stats.relation_suggestions]
+      ["Suggestions", stats.relation_suggestions],
+      ["Concepts", stats.concepts]
     ],
     [stats]
   );
   const enabledDocumentWorkers = workerDefinitions.filter((worker) => worker.enabled && worker.input_type === "document");
   const activeIdeaRun = ideaRuns.find((run) => run.status === "running");
   const ideaTypes = Array.from(new Set(ideas.map((idea) => idea.idea_type).filter(Boolean))).sort();
-  const selectedDocumentIdeas = selectedFile?.document_id
-    ? ideas.filter((idea) => idea.document_id === selectedFile.document_id)
-    : [];
+  const selectedDocumentIdeas = selectedFile?.document_id ? documentIdeas : [];
 
   async function openFileInDocuments(file) {
     setActiveView("documents");
@@ -700,6 +1111,102 @@ export default function App() {
   async function openIdeaInIdeas(idea) {
     setActiveView("ideas");
     await openIdea(idea);
+  }
+
+  async function openConceptInConcepts(concept) {
+    setActiveView("concepts");
+    await openConcept(concept);
+  }
+
+  function pageConcepts(direction) {
+    const nextOffset = Math.max(0, conceptsMeta.offset + direction * conceptsMeta.limit);
+    loadConcepts(selectedConcept?.id, { offset: nextOffset }).catch((err) => setError(err.message));
+  }
+
+  async function pageGraphEdges(direction) {
+    const nextOffset = Math.max(0, graphEdgesMeta.offset + direction * graphEdgesMeta.limit);
+    const params = new URLSearchParams({
+      limit: String(graphEdgesMeta.limit),
+      offset: String(nextOffset)
+    });
+    if (graphEdgeTypeFilter) {
+      params.set("edge_type", graphEdgeTypeFilter);
+    }
+    const response = await fetch(`/graph/edges?${params.toString()}`);
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.error || "Failed to load graph edges");
+    }
+    setGraphEdges(paginatedItems(payload));
+    setGraphEdgesMeta(paginationMeta(payload));
+  }
+
+  async function pageRelationSuggestions(direction) {
+    const nextOffset = Math.max(0, relationSuggestionsMeta.offset + direction * relationSuggestionsMeta.limit);
+    const params = new URLSearchParams({
+      limit: String(relationSuggestionsMeta.limit),
+      offset: String(nextOffset)
+    });
+    if (suggestionStatusFilter) {
+      params.set("status", suggestionStatusFilter);
+    }
+    const response = await fetch(`/ideas/relation-suggestions?${params.toString()}`);
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.error || "Failed to load relation suggestions");
+    }
+    setRelationSuggestions(paginatedItems(payload));
+    setRelationSuggestionsMeta(paginationMeta(payload));
+  }
+
+  async function updateGraphEdgeTypeFilter(value) {
+    setGraphEdgeTypeFilter(value);
+    const params = new URLSearchParams({ limit: String(graphEdgesMeta.limit), offset: "0" });
+    if (value) {
+      params.set("edge_type", value);
+    }
+    const response = await fetch(`/graph/edges?${params.toString()}`);
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.error || "Failed to load graph edges");
+    }
+    setGraphEdges(paginatedItems(payload));
+    setGraphEdgesMeta(paginationMeta(payload));
+  }
+
+  async function updateSuggestionStatusFilter(value) {
+    setSuggestionStatusFilter(value);
+    const params = new URLSearchParams({ limit: String(relationSuggestionsMeta.limit), offset: "0" });
+    if (value) {
+      params.set("status", value);
+    }
+    const response = await fetch(`/ideas/relation-suggestions?${params.toString()}`);
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.error || "Failed to load relation suggestions");
+    }
+    setRelationSuggestions(paginatedItems(payload));
+    setRelationSuggestionsMeta(paginationMeta(payload));
+  }
+
+  async function searchIdeas(event) {
+    event.preventDefault();
+    await loadIdeas({ offset: 0 });
+  }
+
+  function updateIdeaTypeFilter(value) {
+    setIdeaTypeFilter(value);
+    loadIdeas({ idea_type: value, offset: 0 }).catch((err) => setError(err.message));
+  }
+
+  function updateIdeaStatusFilter(value) {
+    setIdeaStatusFilter(value);
+    loadIdeas({ status: value, offset: 0 }).catch((err) => setError(err.message));
+  }
+
+  function pageIdeas(direction) {
+    const nextOffset = Math.max(0, ideasMeta.offset + direction * ideasMeta.limit);
+    loadIdeas({ offset: nextOffset }).catch((err) => setError(err.message));
   }
 
   return (
@@ -760,20 +1267,35 @@ export default function App() {
           <h2>Embeddings</h2>
           <p>
             {stats.embedding_model_configured
-              ? `${stats.embedding_model_name}: ${stats.chunk_embeddings} ready, ${stats.missing_embeddings} missing`
+              ? `${stats.embedding_model_name}: ${stats.chunk_embeddings} chunks ready, ${stats.missing_embeddings} chunks missing; ${stats.idea_embeddings} ideas ready, ${stats.missing_idea_embeddings} ideas missing`
               : "Embedding model is not configured on the Flask server."}
           </p>
         </div>
-        <button
-          type="button"
-          disabled={embeddingLoading || !stats.embedding_model_configured || stats.missing_embeddings === 0}
-          onClick={generateEmbeddings}
-        >
-          {embeddingLoading ? "Generating..." : "Generate Embeddings"}
-        </button>
+        <div className="recordActions">
+          <button
+            type="button"
+            disabled={embeddingLoading || !stats.embedding_model_configured || stats.missing_embeddings === 0}
+            onClick={generateEmbeddings}
+          >
+            {embeddingLoading ? "Generating..." : "Generate Chunk Embeddings"}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={ideaEmbeddingLoading || !stats.embedding_model_configured || stats.missing_idea_embeddings === 0}
+            onClick={generateIdeaEmbeddings}
+          >
+            {ideaEmbeddingLoading ? "Generating..." : "Generate Idea Embeddings"}
+          </button>
+        </div>
         {embeddingResult ? (
           <div className="result">
             Embedded {embeddingResult.embedded} chunks for {embeddingResult.model_name}.
+          </div>
+        ) : null}
+        {ideaEmbeddingResult ? (
+          <div className="result">
+            Embedded {ideaEmbeddingResult.embedded} ideas for {ideaEmbeddingResult.model_name}.
           </div>
         ) : null}
       </section>
@@ -789,6 +1311,7 @@ export default function App() {
                 <th>Status</th>
                 <th>Imported</th>
                 <th>Chunks</th>
+                <th>Processing</th>
               </tr>
             </thead>
             <tbody>
@@ -813,11 +1336,14 @@ export default function App() {
                   <td>{file.status || "unknown"}</td>
                   <td>{file.imported_at}</td>
                   <td>{file.chunk_count}</td>
+                  <td>
+                    <ProcessingBadges file={file} />
+                  </td>
                 </tr>
               ))}
               {!files.length ? (
                 <tr>
-                  <td colSpan="5" className="empty">
+                  <td colSpan="6" className="empty">
                     No files imported yet.
                   </td>
                 </tr>
@@ -932,6 +1458,50 @@ export default function App() {
                   </>
                 ) : null}
               </div>
+
+              <section className="summaryPanel">
+                <div className="panelHeader">
+                  <h3>Summary</h3>
+                  <button
+                    type="button"
+                    disabled={!selectedFile.document_id || documentSummaryLoading}
+                    onClick={generateDocumentSummary}
+                  >
+                    {documentSummaryLoading
+                      ? "Summarizing..."
+                      : selectedDocument?.latest_summary
+                        ? "Regenerate Summary"
+                        : "Generate Summary"}
+                  </button>
+                </div>
+                {selectedDocument?.latest_summary ? (
+                  <div className="documentSummary">
+                    <p>{selectedDocument.latest_summary.summary_text}</p>
+                    <div className="summaryGrid">
+                      <SummaryList title="Key Ideas" items={selectedDocument.latest_summary.key_ideas} />
+                      <SummaryList title="Notable Terms" items={selectedDocument.latest_summary.notable_terms} />
+                      <SummaryList title="Open Questions" items={selectedDocument.latest_summary.open_questions} />
+                      <SummaryList title="Related Concepts" items={selectedDocument.latest_summary.possible_related_concepts} />
+                    </div>
+                    <small>
+                      {selectedDocument.latest_summary.model_name} · {selectedDocument.latest_summary.created_at}
+                    </small>
+                    {selectedDocument.summaries?.length > 1 ? (
+                      <details className="summaryHistory">
+                        <summary>Previous summaries ({selectedDocument.summaries.length - 1})</summary>
+                        {selectedDocument.summaries.slice(1).map((summary) => (
+                          <div className="summaryHistoryItem" key={summary.id}>
+                            <strong>{summary.created_at}</strong>
+                            <p>{summary.summary_text}</p>
+                          </div>
+                        ))}
+                      </details>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="empty">No first-class summary yet.</p>
+                )}
+              </section>
 
               <div className="recordActions">
                 <select
@@ -1058,34 +1628,76 @@ export default function App() {
           ideaTypes={ideaTypes}
           ideaTypeFilter={ideaTypeFilter}
           ideaStatusFilter={ideaStatusFilter}
+          ideaSearchQuery={ideaSearchQuery}
+          ideasMeta={ideasMeta}
           selectedIdea={selectedIdea}
           selectedIdeaGraph={selectedIdeaGraph}
           files={files}
-          onTypeFilterChange={setIdeaTypeFilter}
-          onStatusFilterChange={setIdeaStatusFilter}
+          concepts={concepts}
+          selectedConceptId={selectedConceptIdForIdea}
+          scanLoading={scanLoading}
+          scanResult={scanResult}
+          onSearchQueryChange={setIdeaSearchQuery}
+          onSearchSubmit={searchIdeas}
+          onTypeFilterChange={updateIdeaTypeFilter}
+          onStatusFilterChange={updateIdeaStatusFilter}
+          onPageIdeas={pageIdeas}
           onSelectIdea={openIdea}
           onOpenDocument={openFileInDocuments}
+          onScanRelated={scanRelatedIdeas}
+          onPromoteToConcept={promoteIdeaToConcept}
+          onConceptSelectionChange={setSelectedConceptIdForIdea}
+          onAddToConcept={addIdeaToConcept}
+        />
+      ) : null}
+
+      {activeView === "concepts" ? (
+        <ConceptsView
+          concepts={concepts}
+          conceptsMeta={conceptsMeta}
+          selectedConcept={selectedConcept}
+          conceptForm={conceptForm}
+          conceptSaveResult={conceptSaveResult}
+          onSelectConcept={(concept) => openConcept(concept).catch((err) => setError(err.message))}
+          onFormChange={updateConceptForm}
+          onNewConcept={newConcept}
+          onSaveConcept={saveConcept}
+          onDeleteConcept={deleteConcept}
+          onRemoveMember={removeConceptMember}
+          onOpenIdea={openIdeaInIdeas}
+          onPageConcepts={pageConcepts}
         />
       ) : null}
 
       {activeView === "graph" ? (
         <GraphView
           ideas={ideas}
+          concepts={concepts}
           edges={graphEdges}
+          edgesMeta={graphEdgesMeta}
           suggestions={relationSuggestions}
+          suggestionsMeta={relationSuggestionsMeta}
+          visualGraph={visualGraph}
+          visualFilters={visualFilters}
+          visualLoading={visualLoading}
           edgeTypeFilter={graphEdgeTypeFilter}
           suggestionStatusFilter={suggestionStatusFilter}
           graphForm={graphForm}
           graphSaveResult={graphSaveResult}
           suggestionResult={suggestionResult}
           suggestionLoading={suggestionLoading}
-          onFilterChange={setGraphEdgeTypeFilter}
-          onSuggestionStatusFilterChange={setSuggestionStatusFilter}
+          onFilterChange={(value) => updateGraphEdgeTypeFilter(value).catch((err) => setError(err.message))}
+          onVisualFilterChange={updateVisualFilter}
+          onRefreshVisual={() => loadGraphVisual().catch((err) => setError(err.message))}
+          onSuggestionStatusFilterChange={(value) => updateSuggestionStatusFilter(value).catch((err) => setError(err.message))}
+          onPageEdges={(direction) => pageGraphEdges(direction).catch((err) => setError(err.message))}
+          onPageSuggestions={(direction) => pageRelationSuggestions(direction).catch((err) => setError(err.message))}
           onFormChange={updateGraphForm}
           onSubmit={saveGraphEdge}
           onEdit={editGraphEdge}
           onDelete={deleteGraphEdge}
           onOpenIdea={openIdeaInIdeas}
+          onOpenConcept={openConceptInConcepts}
           onSuggestRelations={suggestRelations}
           onUpdateSuggestion={updateRelationSuggestion}
           onAcceptSuggestion={acceptRelationSuggestion}
@@ -1229,5 +1841,41 @@ export default function App() {
         </div>
       ) : null}
     </main>
+  );
+}
+
+function SummaryList({ title, items }) {
+  return (
+    <div className="summaryList">
+      <span>{title}</span>
+      {items?.length ? (
+        <ul>
+          {items.map((item, index) => (
+            <li key={index}>{item}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="empty">None</p>
+      )}
+    </div>
+  );
+}
+
+function ProcessingBadges({ file }) {
+  return (
+    <div className="processingBadges">
+      <span className={file.summary_count ? "badge ready" : "badge muted"}>
+        {file.summary_count ? "summary" : "no summary"}
+      </span>
+      <span className={file.idea_count ? "badge ready" : "badge muted"}>
+        {file.idea_count || 0} ideas
+      </span>
+      <span className={file.graph_connection_count ? "badge ready" : "badge muted"}>
+        {file.graph_connection_count || 0} graph
+      </span>
+      <span className={file.concept_membership_count ? "badge ready" : "badge muted"}>
+        {file.concept_membership_count || 0} concepts
+      </span>
+    </div>
   );
 }
