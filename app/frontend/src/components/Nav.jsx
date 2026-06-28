@@ -3,6 +3,7 @@ export default function Nav({ activeView, onChange }) {
     ["sources", "Sources"],
     ["documents", "Documents"],
     ["ideas", "Ideas"],
+    ["concepts", "Concepts"],
     ["graph", "Graph"],
     ["workers", "Workers"]
   ];
