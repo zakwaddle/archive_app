@@ -2847,6 +2847,1325 @@ Verified:
 - Flask test client smoke checks for /stats and /ideas/relation-suggestions
 ```
 
+––––
+8C. Idea Consolidation / Concept Promotion
+
+Status: v0 Finished.
+
+Goal
+
+Move from isolated extracted ideas toward higher-level concepts that can gather multiple renderings of the same idea across documents, sources, and contexts.
+
+Problem
+
+Extracted ideas are useful, but many are different renderings of the same underlying concept.
+
+These are not necessarily duplicates.
+
+They are often meaningful recurrences.
+
+Example:
+
+“authority ends at the skin” may appear in multiple documents with slightly different wording or application.
+
+The goal is not to delete those repeated ideas.
+
+The goal is to recognize that they may belong under a promoted concept.
+
+Principle
+
+Ideas remain source-grounded.
+
+Concepts are promoted synthesis objects.
+
+An extracted idea is evidence.
+
+A promoted concept is a durable conceptual container.
+
+Do not automatically merge or delete ideas.
+
+Core features
+
+1. Fix per-document idea loading.
+
+When opening a document, the frontend should request ideas for that document directly.
+
+Do not fetch a limited global idea list and filter it client-side.
+
+Add or verify endpoint:
+
+GET /ideas?document_id=
+
+This should return all ideas linked to that document through idea_sources.
+
+2. Related idea scan from Idea Detail.
+
+When viewing an idea, add a button:
+
+Scan for related ideas
+
+This should compare the selected idea against other ideas and return reviewable relation suggestions.
+
+This is different from global suggestion generation.
+
+It should be focused on the currently selected idea.
+
+3. Concept promotion.
+
+Add first-class promoted concepts.
+
+Concepts are not documents and not raw extracted ideas.
+
+A concept can contain many ideas from many documents.
+
+Database
+
+Create tables:
+
+concepts
+
+Fields:
+
+* id
+* title
+* description
+* concept_type
+* status
+* created_at
+* updated_at
+
+concept_members
+
+Fields:
+
+* id
+* concept_id
+* idea_id
+* relationship_type
+* note
+* confidence
+* created_at
+* updated_at
+
+concept_suggestions
+
+Fields:
+
+* id
+* title
+* description
+* suggested_concept_type
+* idea_ids_json
+* rationale
+* confidence
+* status
+* created_at
+* updated_at
+
+Concept status values:
+
+* active
+* archived
+
+Concept suggestion status values:
+
+* candidate
+* accepted
+* rejected
+* ignored
+
+Relationship types for concept_members:
+
+* rendering_of
+* example_of
+* supports
+* develops
+* application_of
+* tension_with
+* related_to
+
+Important distinction
+
+Avoid the language of “duplicate” as the primary concept.
+
+Repeated ideas may be different renderings, applications, or expressions of the same concept.
+
+Use “rendering_of” instead of “duplicate” where possible.
+
+UI
+
+Add concept support to the Ideas view or add a Concepts view if cleaner.
+
+Minimum UI:
+
+* view concepts
+* create a concept manually
+* add an idea to a concept
+* remove an idea from a concept
+* view all ideas inside a concept
+* see source documents for member ideas
+* accept/reject concept suggestions
+
+Idea Detail should show:
+
+* related graph links
+* existing concept memberships
+* button to scan for related ideas
+* button to add idea to concept
+* option to promote idea into a new concept
+
+Suggestion behavior
+
+The model may suggest:
+
+* related idea relations
+* concept groupings
+* possible concept title
+* possible concept description
+* rationale
+
+Suggestions should never auto-create concepts unless explicitly accepted.
+
+Success
+
+I can open an idea, scan for related ideas, and review suggested relationships.
+
+I can promote a recurring idea into a concept.
+
+I can gather multiple extracted ideas under that concept without deleting their original source-grounded records.
+
+The archive begins to recognize recurrence across time.
+
+
+
+Codex:
+```
+Read roadmap.md through Step 8C and implement Idea Consolidation / Concept Promotion.
+
+Use the existing Flask backend, React frontend, SQLite database, ideas table, idea_sources table, graph_edges table, relation suggestions, Ideas view, Graph view, and current component structure.
+
+Goal:
+
+Add support for promoted concepts and improve idea relation discovery.
+
+This step has three parts:
+
+1. Fix per-document idea loading.
+2. Add focused related-idea scanning from Idea Detail.
+3. Add first-class concept promotion/consolidation.
+
+Part 1: Fix per-document idea loading
+
+Problem:
+
+The UI may be fetching a limited global ideas list and filtering it client-side. This causes older ideas to disappear from document detail views when they fall outside the global limit.
+
+Requirements:
+
+1. Add or verify backend support:
+
+GET /ideas?document_id=
+
+This endpoint must return all ideas linked to that document through idea_sources.
+
+Do not apply a global limit before document filtering.
+
+2. Update DocumentDetailView so that when a document is opened, it fetches ideas for that document directly.
+
+Do not rely on a globally limited idea list for per-document idea display.
+
+3. Preserve the existing global Ideas view behavior, but make sure filtering by document happens in SQL, not only in React.
+
+Part 2: Related idea scan from Idea Detail
+
+Requirements:
+
+1. Add a button in Idea Detail:
+
+Scan for related ideas
+
+2. This should call a backend endpoint such as:
+
+POST /ideas/<idea_id>/scan-related
+
+Optional body:
+
+* limit
+
+3. The scan should compare the selected idea against other ideas and create reviewable relation suggestions.
+4. Avoid suggesting pairs that already have graph edges.
+5. Avoid creating duplicate non-rejected suggestions.
+6. The scan should return suggestions involving the selected idea.
+7. Use the existing relation suggestion model/prompt infrastructure where practical.
+8. This should be focused on one idea, not a global batch.
+
+Part 3: Concept promotion / consolidation
+
+Principle:
+
+Repeated ideas are not necessarily duplicates.
+
+They may be different renderings, expressions, or applications of the same underlying concept.
+
+Do not delete or merge original ideas.
+
+Ideas remain source-grounded evidence.
+
+Concepts are promoted synthesis containers.
+
+Database:
+
+Add these tables if they do not already exist:
+
+concepts
+
+Fields:
+
+* id
+* title
+* description
+* concept_type
+* status
+* created_at
+* updated_at
+
+concept_members
+
+Fields:
+
+* id
+* concept_id
+* idea_id
+* relationship_type
+* note
+* confidence
+* created_at
+* updated_at
+
+concept_suggestions
+
+Fields:
+
+* id
+* title
+* description
+* suggested_concept_type
+* idea_ids_json
+* rationale
+* confidence
+* status
+* created_at
+* updated_at
+
+Allowed concept member relationship types:
+
+* rendering_of
+* example_of
+* supports
+* develops
+* application_of
+* tension_with
+* related_to
+
+Allowed concept suggestion statuses:
+
+* candidate
+* accepted
+* rejected
+* ignored
+
+Backend endpoints:
+
+Add endpoints similar to:
+
+GET /concepts
+POST /concepts
+GET /concepts/
+PUT /concepts/
+DELETE /concepts/
+
+POST /concepts//members
+PUT /concepts//members/<member_id>
+DELETE /concepts//members/<member_id>
+
+POST /ideas/<idea_id>/promote-to-concept
+
+Behavior:
+
+* create a new concept using the idea title/description as a starting point
+* add the idea as a concept member with relationship_type=“rendering_of”
+
+POST /concept-suggestions
+GET /concept-suggestions
+POST /concept-suggestions//accept
+POST /concept-suggestions//reject
+
+For v0, if concept suggestions make the implementation too large, prioritize manual concept creation, idea promotion, and concept membership first.
+
+UI requirements:
+
+1. Add concept visibility in Ideas view or add a top-level Concepts view if cleaner.
+
+Minimum concept UI:
+
+* list concepts
+* create concept
+* edit concept
+* view concept detail
+* see member ideas
+* see source documents for member ideas
+* add an idea to a concept
+* remove an idea from a concept
+
+2. Update Idea Detail to show:
+
+* graph links
+* relation suggestions involving the idea
+* concept memberships
+* Scan for related ideas button
+* Promote to concept button
+* Add to existing concept control if simple
+
+3. If relation suggestions use the type possible_duplicate, rename the UI language to something like:
+
+* possible same underlying concept
+* possible rendering of same concept
+
+Avoid treating recurrence as a bad duplicate.
+
+4. Accepting a “same underlying concept” suggestion should not delete either idea.
+
+It may create a graph edge or help add both ideas to a concept, but originals must remain.
+
+5. Preserve all existing functionality:
+
+* Sources view
+* Document detail
+* Ideas view
+* Graph view
+* Workers view
+* idea extraction
+* relation suggestions
+* manual graph edges
+* keyword search
+* semantic search
+
+6. Do not implement RAG.
+7. Do not generate essays.
+8. Do not auto-merge ideas.
+9. Do not delete source-grounded ideas.
+10. Keep the implementation local, inspectable, and rerunnable.
+
+After implementation:
+
+* update roadmap.md to mark Step 8C as v0 Finished
+* run Python compile checks
+* run frontend build
+* briefly report changed files and verification results
+```
+
+Codex Result:
+```text
+Completed Step 8C and marked it Status: v0 Finished.
+
+Implemented:
+
+- Fixed per-document idea loading so document detail fetches /ideas?document_id= directly.
+- Added focused POST /ideas/<idea_id>/scan-related for selected-idea relation scans.
+- Added concepts, concept_members, and concept_suggestions tables.
+- Added concept CRUD, concept membership, idea promotion, and concept suggestion accept/reject endpoints.
+- Added a top-level Concepts view for creating, editing, viewing, and removing concept memberships.
+- Updated Idea Detail with relation suggestions, concept memberships, scan, promote, and add-to-concept controls.
+- Renamed possible_duplicate UI language to possible same underlying concept where it appears in review surfaces.
+
+Skipped for v0:
+
+- Automatic concept grouping generation. Manual concept creation, idea promotion, and membership management were prioritized as allowed by the 8C instructions.
+
+Verified:
+
+- python3 -m py_compile app/ingest.py app/server.py app/workers.py app/embeddings.py app/embed_chunks.py
+- npm run build
+```
+
+––––
+
+8D. Graph Visualization / Pressure Map
+
+Status: v0 Finished.
+
+Goal
+
+Add a simple visual graph so the user can see how ideas and concepts are connected.
+
+The purpose is to make conceptual pressure visible.
+
+As ideas, graph edges, concepts, and concept memberships grow, list views become insufficient. The system needs a way to show which ideas/concepts are highly connected, which ones are isolated, and where clusters are forming.
+
+Principle
+
+Start simple.
+
+The first graph visualization should be inspectable and useful, not fancy.
+
+Nodes
+
+For v0, support:
+
+* ideas
+* concepts
+
+Node behavior:
+
+* concepts should be visually distinguishable from ideas
+* highly connected nodes should appear larger or show connection counts
+* clicking a node should show detail
+* clicking an idea should open Idea Detail
+* clicking a concept should open Concept Detail
+
+Edges
+
+Visualize:
+
+* graph_edges between ideas
+* concept_members relationships between concepts and ideas
+
+Edge behavior:
+
+* show edge type if possible
+* allow filtering by edge type
+* allow hiding/showing concept membership edges
+* allow hiding/showing idea graph edges
+
+Graph View
+
+Upgrade the existing Graph view with a visual graph panel.
+
+Minimum features:
+
+* visual node-link graph
+* node labels
+* zoom/pan if simple
+* click node for details
+* filter by node type
+* filter by edge type
+* limit graph size for performance
+* show top connected nodes
+* show isolated nodes count if simple
+
+Useful modes:
+
+* All graph
+* Concepts only
+* Selected concept neighborhood
+* Selected idea neighborhood
+* High-pressure nodes
+
+High-pressure means nodes with many connections.
+
+Pressure metric v0:
+
+connection_count = incoming_edges + outgoing_edges + concept_memberships
+
+No complex math yet.
+
+Backend
+
+Add endpoint:
+
+GET /graph/visual
+
+Optional query params:
+
+* node_type
+* edge_type
+* focus_type
+* focus_id
+* depth
+* limit
+
+Return:
+
+{
+“nodes”: [
+{
+“id”: “idea:1”,
+“type”: “idea”,
+“raw_id”: 1,
+“label”: “”,
+“title”: “”,
+“connection_count”: 0,
+“metadata”: {}
+}
+],
+“edges”: [
+{
+“id”: “edge:1”,
+“source”: “idea:1”,
+“target”: “idea:2”,
+“type”: “supports”,
+“label”: “supports”,
+“metadata”: {}
+}
+]
+}
+
+Include both:
+
+* graph_edges
+* concept_members
+
+For concept_members, use:
+
+source = concept
+target = idea
+type = relationship_type
+
+Frontend
+
+Use a simple React graph library if available and lightweight.
+
+Acceptable options:
+
+* react-force-graph-2d
+* cytoscape.js
+* vis-network
+
+If adding a dependency is annoying, use a simple SVG force layout or a basic list-based “network view” first.
+
+Do not overbuild.
+
+Success
+
+I can open the Graph view and visually see:
+
+* which ideas are connected
+* which concepts gather many ideas
+* which nodes have high conceptual pressure
+* which clusters are forming
+* where the archive is still sparse
+
+Constraints
+
+* Do not implement automatic layout perfection.
+* Do not build a polished graph editor yet.
+* Do not replace the existing manual graph tables.
+* Do not implement RAG.
+* Do not generate essays.
+* Keep graph data inspectable through JSON and the database.
+
+
+Codex:
+```
+Read roadmap.md through Step 8D and implement Graph Visualization / Pressure Map.
+
+Use the existing Flask backend, React frontend, SQLite database, graph_edges table, ideas table, concepts table, concept_members table, Ideas view, Concepts view, and Graph view.
+
+Goal:
+
+Add a simple visual graph so the user can see idea/concept connections and conceptual pressure.
+
+This should be a useful v0 visualization, not a polished final graph system.
+
+Requirements:
+
+1. Add backend endpoint:
+
+GET /graph/visual
+
+Optional query params:
+
+* node_type
+* edge_type
+* focus_type
+* focus_id
+* depth
+* limit
+
+2. The endpoint should return JSON:
+
+{
+“nodes”: [
+{
+“id”: “idea:1”,
+“type”: “idea”,
+“raw_id”: 1,
+“label”: “”,
+“title”: “”,
+“connection_count”: 0,
+“metadata”: {}
+}
+],
+“edges”: [
+{
+“id”: “edge:1”,
+“source”: “idea:1”,
+“target”: “idea:2”,
+“type”: “supports”,
+“label”: “supports”,
+“metadata”: {}
+}
+]
+}
+
+3. Include idea-to-idea graph_edges.
+4. Include concept-to-idea concept_members.
+
+For concept membership edges:
+
+* source should be “concept:”
+* target should be “idea:”
+* type should be the concept member relationship_type
+* label should be the relationship_type
+
+5. Add a pressure metric.
+
+For v0:
+
+connection_count = incoming graph edges + outgoing graph edges + concept memberships
+
+Return connection_count on each node.
+
+6. Update the Graph view.
+
+Add a visual graph panel.
+
+Minimum UI:
+
+* visual node-link graph
+* node labels
+* distinguish ideas from concepts
+* node size or label should reflect connection_count if simple
+* click node to show details
+* filters for edge type and node type if simple
+* option to focus on selected idea/concept neighborhood if simple
+* show top connected nodes list
+
+7. Use a lightweight graph visualization dependency if practical.
+
+Good options:
+
+* react-force-graph-2d
+* cytoscape
+* vis-network
+
+Choose the simplest reliable option.
+
+If dependency setup is too annoying, implement a basic SVG graph first.
+
+8. Preserve existing Graph view functionality:
+
+* browse edges
+* create edges
+* edit edges
+* delete edges
+* relation suggestions if currently shown there
+
+9. Preserve:
+
+* Sources view
+* Document detail
+* Ideas view
+* Concepts view
+* Workers view
+* idea extraction
+* concept membership
+* relation suggestions
+* manual graph edges
+* keyword search
+* semantic search
+
+10. Do not implement RAG.
+11. Do not generate essays.
+12. Do not build automatic graph layout intelligence.
+13. Do not remove list-based graph controls.
+14. Keep the implementation local, inspectable, and simple.
+
+After implementation:
+
+* update roadmap.md to mark Step 8D as v0 Finished
+* run Python compile checks
+* run frontend build
+* briefly report changed files and verification results
+```
+
+Codex Result:
+```text
+Completed Step 8D and marked it Status: v0 Finished.
+
+Implemented:
+
+- Added GET /graph/visual for combined idea/concept graph data.
+- Included idea-to-idea graph_edges and concept-to-idea concept_members edges.
+- Added v0 pressure metric: connection_count from graph edges and concept memberships.
+- Added visual graph filters for node type, edge type, focus node, depth, and limit.
+- Added a simple SVG node-link pressure map to the Graph view.
+- Distinguished concepts from ideas visually and sized nodes by connection pressure.
+- Added clickable visual nodes that open Idea Detail or Concept Detail.
+- Added high-pressure node list and isolated node count.
+- Preserved existing graph edge editing and relation suggestion review surfaces.
+
+Verified:
+
+- python3 -m py_compile app/ingest.py app/server.py app/workers.py app/embeddings.py app/embed_chunks.py
+- npm run build
+- Flask temp-db smoke check for /graph/visual
+```
+
+
+––––
+8E. Graph/Search Scale Cleanup
+
+Status: v0 Finished.
+
+Goal
+
+Improve usability as ideas, concepts, edges, and suggestions grow.
+
+Core improvements:
+
+1. Graph physics tuning
+
+Improve the visual graph layout so nodes spread out more naturally.
+
+Requirements:
+
+* increase node repulsion / charge strength
+* reduce visual overlap
+* keep labels readable
+* preserve zoom/pan/click behavior
+* expose simple layout constants in one place if practical
+
+2. Idea search
+
+Add search to the Ideas view.
+
+Search should cover:
+
+* title
+* short description
+* source excerpt
+* idea type
+* related terms if available
+
+3. Idea embeddings
+
+Add embeddings for ideas so relation discovery and idea search can become faster and more meaningful.
+
+Create table:
+
+idea_embeddings
+
+Fields:
+
+* id
+* idea_id
+* model_name
+* model_path
+* dimensions
+* embedding
+* created_at
+
+Add a rerunnable script:
+
+app/embed_ideas.py
+
+Use existing embedding model configuration:
+
+* EMBEDDING_MODEL_PATH
+* EMBEDDING_MODEL_NAME
+
+Embed idea text composed from:
+
+* title
+* idea_type
+* short_description
+* why_it_matters
+* possible_related_terms
+
+Use idea embeddings for:
+
+* selected idea related scan candidate selection
+* semantic idea search if simple
+* future concept suggestion workflows
+
+4. Pagination
+
+Add pagination or limits to long views.
+
+Targets:
+
+* Ideas view
+* Concepts view
+* Graph edges list
+* relation suggestions
+* concept members if needed
+* worker runs if needed
+
+Backend endpoints should support:
+
+* limit
+* offset
+
+Return total count where practical.
+
+5. Preserve current behavior
+
+Do not remove existing keyword search, graph visualization, concept promotion, relation suggestions, or manual graph editing.
+
+Success
+
+The graph is easier to read.
+
+Ideas can be searched directly.
+
+Related-idea scanning becomes faster and better targeted.
+
+Long views stop becoming unwieldy.
+
+
+Codex:
+```
+Read roadmap.md through Step 8E and implement Graph/Search Scale Cleanup.
+
+Use the existing Flask backend, React frontend, SQLite database, graph visualization, ideas table, concepts table, graph_edges table, relation suggestions, concept_members table, and existing chunk embedding setup.
+
+Goal:
+
+Improve usability and scale now that the archive has many ideas, concepts, edges, and suggestions.
+
+Requirements:
+
+1. Graph physics tuning
+
+If the visual graph uses a force-directed library, tune the layout so nodes spread out more clearly.
+
+Requirements:
+
+* increase node repulsion / charge strength
+* reduce node overlap
+* keep labels readable
+* preserve zoom/pan/click behavior
+* keep layout constants easy to adjust
+
+If using react-force-graph-2d, tune d3Force settings such as charge strength and link distance.
+
+2. Add idea search
+
+Add search to the Ideas view.
+
+Search should cover:
+
+* ideas.title
+* ideas.short_description
+* ideas.source_text_excerpt
+* ideas.idea_type
+* ideas.why_it_matters
+* ideas.possible_related_terms_json
+
+Backend:
+
+Update GET /ideas or add query param:
+
+GET /ideas?q=&limit=&offset=&document_id=
+
+Important:
+
+* document_id filtering must happen in SQL before pagination
+* q filtering must happen in SQL before pagination
+* return total count where practical
+
+Frontend:
+
+* add search input to Ideas view
+* preserve existing type/status filters
+* paginate results
+
+3. Add idea embeddings
+
+Create table if missing:
+
+idea_embeddings
+
+Fields:
+
+* id
+* idea_id
+* model_name
+* model_path
+* dimensions
+* embedding
+* created_at
+
+Create:
+
+app/embed_ideas.py
+
+Responsibilities:
+
+* load EMBEDDING_MODEL_PATH and EMBEDDING_MODEL_NAME
+* find ideas missing embeddings for the configured model
+* embed idea text
+* store embeddings
+* safely rerunnable
+* print useful progress
+
+Idea text should include:
+
+* title
+* idea_type
+* short_description
+* why_it_matters
+* possible_related_terms
+
+4. Use idea embeddings for related scans if available
+
+Update POST /ideas/<idea_id>/scan-related.
+
+Before calling the generation model, use idea embeddings to choose likely candidate ideas if embeddings are available.
+
+Fallback to existing behavior if embeddings are missing.
+
+Avoid comparing every idea pair when embeddings exist.
+
+5. Optional semantic idea search
+
+If straightforward, add endpoint:
+
+GET /ideas/semantic-search?q=&limit=20
+
+It should:
+
+* embed the query
+* compare with idea_embeddings
+* return matching ideas with similarity scores
+
+Add UI support only if simple.
+
+6. Pagination
+
+Add limit/offset support where views are getting long.
+
+Prioritize:
+
+* GET /ideas
+* GET /concepts
+* GET /graph/edges
+* GET /ideas/relation-suggestions
+* GET /concept-suggestions if implemented
+
+Return total counts where practical.
+
+Frontend:
+
+* add simple Previous / Next controls
+* avoid rendering huge lists by default
+* default limit can be 50
+
+7. Preserve existing functionality:
+
+* Sources view
+* Document detail
+* Ideas view
+* Concepts view
+* Graph view
+* Workers view
+* idea extraction
+* relation suggestions
+* manual graph edges
+* concept promotion
+* graph visualization
+* keyword search
+* semantic chunk search
+
+8. Do not implement RAG.
+9. Do not generate essays.
+10. Do not remove existing manual controls.
+11. Keep the implementation local, inspectable, and simple.
+
+After implementation:
+
+* update roadmap.md to mark Step 8E as v0 Finished
+* run Python compile checks
+* run frontend build
+* briefly report changed files and verification results
+```
+
+Codex Result:
+```text
+Completed Step 8E and marked it Status: v0 Finished.
+
+Implemented:
+
+- Tuned the SVG pressure map layout constants for wider node spread and less overlap.
+- Added backend idea search on GET /ideas?q=&limit=&offset=&document_id=.
+- Added total/limit/offset pagination payloads for ideas, concepts, graph edges, relation suggestions, and concept suggestions.
+- Added Ideas view search plus Previous/Next pagination.
+- Added Concepts, Graph Edges, and Relation Suggestions pagination controls.
+- Added idea_embeddings table.
+- Added rerunnable app/embed_ideas.py backfill script.
+- Added POST /ideas/embeddings/backfill for manual idea embedding generation.
+- Added GET /ideas/semantic-search?q=&limit=20.
+- Updated focused related-idea scan to use idea embeddings for candidate selection when available, with lexical fallback.
+- Surfaced idea embedding counts and backfill controls in the Sources embedding panel.
+
+Verified:
+
+- python3 -m py_compile app/ingest.py app/server.py app/workers.py app/embeddings.py app/embed_chunks.py app/embed_ideas.py
+- npm run build
+- Flask temp-db smoke checks for idea search pagination, idea semantic search route shape, concept pagination, graph edge pagination, relation suggestion pagination, and idea embedding schema/backfill query setup
+```
+
+––––
+8F. First-Class Summaries / Runtime Prompt / UI Cleanup
+
+Status: v0 Finished.
+
+Goal
+
+Clean up the archive now that summaries, ideas, concepts, and graph features are becoming core system behavior.
+
+Principle
+
+Some operations are not generic workers anymore.
+
+Summaries, idea extraction, concepts, and graph structure are first-class archive features.
+
+Workers can remain as a flexible experimental layer, but document summaries should become a core document artifact.
+
+Core changes
+
+1. First-class document summaries
+
+Move document summaries out of the generic worker-only path.
+
+Create a first-class document_summaries table if needed.
+
+Fields:
+
+* id
+* document_id
+* model_name
+* model_path
+* summary_text
+* key_ideas_json
+* notable_terms_json
+* open_questions_json
+* possible_related_concepts_json
+* prompt_system
+* prompt_user
+* created_at
+* updated_at
+
+Document Detail should show the current/latest summary near the top.
+
+The user should be able to:
+
+* generate summary
+* regenerate summary
+* view previous summaries if simple
+
+Do not remove the worker system.
+
+2. System Runtime
+
+Add support for a markdown file beside roadmap.md:
+
+system_runtime.md
+
+This file defines the shared runtime / constraint space for local model operations.
+
+Use system_runtime.md as the system message for first-class AI operations where appropriate, including:
+
+* document summaries
+* idea extraction
+* relation suggestion
+* concept suggestion
+* future synthesis operations
+
+Task-specific instructions should live in the user prompt.
+
+The system prompt should define the runtime.
+
+3. Graph view subviews
+
+Split Graph view into subviews:
+
+* Visual graph
+* Edges
+* Suggestions
+
+This reduces clutter while preserving existing functionality.
+
+4. Source status indicators
+
+In Sources view, show visual indicators for each source/document:
+
+* has summary
+* ideas extracted
+* idea count
+* graph connections if simple
+* concept memberships if simple
+
+This lets the user see processing state without opening every document.
+
+Success
+
+Sources show what has been processed.
+
+Documents have first-class summaries.
+
+The graph UI is less cluttered.
+
+The system runtime becomes the common constraint space for model behavior.
+
+Workers remain available but are no longer the only place summaries live.
+
+Codex:
+```
+Read roadmap.md through Step 8F and implement First-Class Summaries / Runtime Prompt / UI Cleanup.
+
+Use the existing Flask backend, React frontend, SQLite database, current worker system, document detail view, sources view, graph view, ideas, concepts, and graph features.
+
+Goal:
+
+Make document summaries first-class archive artifacts, add shared system runtime support, declutter the Graph view, and add processing indicators to Sources.
+
+Part 1: First-class document summaries
+
+1. Add a table if it does not already exist:
+
+document_summaries
+
+Fields:
+
+* id
+* document_id
+* model_name
+* model_path
+* summary_text
+* key_ideas_json
+* notable_terms_json
+* open_questions_json
+* possible_related_concepts_json
+* prompt_system
+* prompt_user
+* created_at
+* updated_at
+
+2. Add backend endpoints:
+
+GET /documents//summary
+GET /documents//summaries
+POST /documents//summarize
+
+3. POST /documents//summarize should:
+
+* load the document
+* use GENERATION_MODEL_PATH and GENERATION_MODEL_NAME
+* load the shared system runtime from system_runtime.md if present
+* fall back to a conservative local archival system prompt if system_runtime.md is missing
+* run the summary prompt
+* save the result in document_summaries
+* return the saved summary
+
+4. Document Detail should show the latest summary near the top.
+5. Add a Generate Summary / Regenerate Summary button.
+6. Preserve the worker system. Do not delete worker runs or worker definitions.
+
+Part 2: Shared system runtime
+
+1. Add helper logic to load system_runtime.md from the archive root beside roadmap.md.
+2. Use this runtime as the system message for first-class model operations where practical:
+
+* document summarization
+* idea extraction
+* relation suggestion
+* focused related idea scan
+* concept suggestion if implemented
+
+3. Task-specific instructions should remain in the user prompt.
+4. Do not hardcode the old document summarizer system message as the primary path if system_runtime.md exists.
+
+Part 3: Graph view subviews
+
+1. Split the Graph view into simple subviews/tabs:
+
+* Visual graph
+* Edges
+* Suggestions
+
+2. Keep all existing graph functionality.
+3. The visual graph should not be crowded by edge editing and suggestion review controls at the same time.
+
+Part 4: Sources processing indicators
+
+1. Update Sources view rows/cards to show processing status.
+
+For each source/document, show if available:
+
+* summary exists
+* idea extraction has run / idea count
+* graph edge count if simple
+* concept membership count if simple
+
+2. Add backend support if needed so Sources can receive these counts efficiently.
+3. Keep indicators simple, such as badges or short labels.
+
+Preserve existing functionality:
+
+* ingestion
+* document detail
+* first-class ideas
+* idea extraction
+* relation suggestions
+* concepts
+* graph visualization
+* graph edges
+* workers
+* keyword search
+* semantic search
+* idea embeddings
+* pagination
+
+Do not implement RAG.
+Do not generate essays.
+Do not remove workers.
+Do not auto-run summaries on upload.
+
+After implementation:
+
+* update roadmap.md to mark Step 8F as v0 Finished
+* run Python compile checks
+* run frontend build
+* briefly report changed files and verification results
+```
+
+Codex Result:
+```text
+Completed Step 8F and marked it Status: v0 Finished.
+
+Implemented:
+
+- Added first-class document_summaries table.
+- Added document summary endpoints:
+    - GET /documents/<id>/summary
+    - GET /documents/<id>/summaries
+    - POST /documents/<id>/summarize
+- Document detail now shows latest first-class summary near the top, with Generate/Regenerate Summary and recent summary history.
+- Added system_runtime.md loading with conservative fallback.
+- First-class summarization, idea extraction, and relation suggestion generation now use the shared runtime as system prompt.
+- Split Graph view into subviews: Visual graph, Edges, Suggestions.
+- Added Sources processing indicators for summary state, idea count, graph connections, and concept memberships.
+- Preserved generic worker definitions and worker runs.
+
+Verified:
+
+- python3 -m py_compile app/ingest.py app/server.py app/workers.py app/embeddings.py app/embed_chunks.py app/embed_ideas.py
+- npm run build
+- Flask temp-db smoke checks for summary endpoints and source processing indicators
+```
+
 
 ⸻
 
