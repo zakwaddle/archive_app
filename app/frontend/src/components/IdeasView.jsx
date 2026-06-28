@@ -6,31 +6,46 @@ export default function IdeasView({
   ideaTypes,
   ideaTypeFilter,
   ideaStatusFilter,
+  ideaSearchQuery,
+  ideasMeta,
   selectedIdea,
   selectedIdeaGraph,
   files,
+  concepts,
+  selectedConceptId,
+  scanLoading,
+  scanResult,
+  onSearchQueryChange,
+  onSearchSubmit,
   onTypeFilterChange,
   onStatusFilterChange,
+  onPageIdeas,
   onSelectIdea,
-  onOpenDocument
+  onOpenDocument,
+  onScanRelated,
+  onPromoteToConcept,
+  onConceptSelectionChange,
+  onAddToConcept
 }) {
-  const filteredIdeas = ideas.filter((idea) => {
-    if (ideaTypeFilter && idea.idea_type !== ideaTypeFilter) {
-      return false;
-    }
-    if (ideaStatusFilter && idea.status !== ideaStatusFilter) {
-      return false;
-    }
-    return true;
-  });
+  const shownStart = ideasMeta.total ? ideasMeta.offset + 1 : 0;
+  const shownEnd = Math.min(ideasMeta.total, ideasMeta.offset + ideas.length);
 
   return (
     <section className="ideasView">
       <div className="panel">
         <div className="panelHeader">
           <h2>Ideas</h2>
-          <span className="resultCount">{filteredIdeas.length} shown</span>
+          <span className="resultCount">{shownStart}-{shownEnd} of {ideasMeta.total}</span>
         </div>
+        <form className="ideaSearchForm" onSubmit={onSearchSubmit}>
+          <input
+            value={ideaSearchQuery}
+            onChange={(event) => onSearchQueryChange(event.target.value)}
+            placeholder="Search ideas"
+            aria-label="Search ideas"
+          />
+          <button type="submit">Search</button>
+        </form>
         <div className="ideaFilters">
           <select value={ideaTypeFilter} onChange={(event) => onTypeFilterChange(event.target.value)} aria-label="Filter ideas by type">
             <option value="">All types</option>
@@ -49,7 +64,20 @@ export default function IdeasView({
             <option value="merged">merged</option>
           </select>
         </div>
-        <IdeaList ideas={filteredIdeas} selectedIdea={selectedIdea} onSelect={onSelectIdea} />
+        <IdeaList ideas={ideas} selectedIdea={selectedIdea} onSelect={onSelectIdea} />
+        <div className="paginationControls">
+          <button type="button" className="secondary" disabled={ideasMeta.offset <= 0} onClick={() => onPageIdeas(-1)}>
+            Previous
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={ideasMeta.offset + ideasMeta.limit >= ideasMeta.total}
+            onClick={() => onPageIdeas(1)}
+          >
+            Next
+          </button>
+        </div>
       </div>
 
       <div className="panel">
@@ -58,8 +86,16 @@ export default function IdeasView({
           idea={selectedIdea}
           files={files}
           graph={selectedIdeaGraph}
+          concepts={concepts}
+          selectedConceptId={selectedConceptId}
+          scanLoading={scanLoading}
+          scanResult={scanResult}
           onOpenDocument={onOpenDocument}
           onOpenIdea={onSelectIdea}
+          onScanRelated={onScanRelated}
+          onPromoteToConcept={onPromoteToConcept}
+          onConceptSelectionChange={onConceptSelectionChange}
+          onAddToConcept={onAddToConcept}
         />
       </div>
     </section>
